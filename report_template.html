@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下一個字預測模型</title>
+<meta name="claude:search" content="用 MLP 預測中文下一個字的互動報告。輸入一個字，即時列出第二個字的機率，並展示模型內部計算、訓練資料、訓練成果與程式碼。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#10131c,#eef1fb);--mute:light-dark(#555d70,#a6aec4);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#cdd6f0,#2c3553);--blue:light-dark(#1240e0,#7d9bff);--strip:light-dark(#1240e0,#12215f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+.zone{background:var(--zone)}
+header{background:var(--strip);color:#fff}
+h1{font-size:clamp(30px,4.5vw,46px);line-height:1.1;margin:0 0 8px}h2{font-size:clamp(24px,3vw,32px);line-height:1.2;margin:0 0 8px}h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 14px;max-width:70ch}.mute{color:var(--mute)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px);display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;padding:12px;color:var(--ink);text-decoration:none}nav a:hover{color:var(--blue)}
+.demo{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:clamp(20px,4vw,56px);margin-top:24px}
+#char{width:100%;height:190px;font-size:120px;line-height:1;text-align:center;border:0;border-radius:8px;background:#fff;color:#10131c;font-family:inherit}
+label{display:block;margin-bottom:8px}
+:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button{font:inherit;min-width:44px;height:44px;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;cursor:pointer}
+button:hover{background:rgba(255,255,255,.18)}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:12px;align-items:center;height:36px}
+.row b{font-size:22px;font-weight:600}.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:16px;border-radius:0 4px 4px 0;background:var(--blue);min-width:2px}header .bar{background:#fff}
+#msg{min-height:26px;margin-top:8px}
+.steps{display:grid;gap:18px;margin-top:20px}
+.step{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;border-top:1px solid var(--line);padding-top:18px}
+.step p{font-size:15px;margin:0}
+.big{font-size:34px;font-weight:600;line-height:1.2}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(12px,1fr));gap:2px}.cells i{height:16px;border-radius:2px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px)}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin:20px 0 28px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{color:var(--mute);font-weight:500}td+td,th+th{text-align:right}
+pre{overflow-x:auto;margin:0;padding:16px;border-radius:8px;background:light-dark(#10131c,#050710);color:#e8ecfa;font:14px/1.55 Consolas,"Microsoft JhengHei",monospace}
+.code{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;padding:20px 0;border-top:1px solid var(--line)}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;min-height:30px}
+#curve{width:100%;height:260px;display:block}#tip{min-height:26px;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.demo,.step,.code,.two{grid-template-columns:minmax(0,1fr)}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}#char{height:130px;font-size:84px}}
+@media print{nav{display:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>輸入一個字，預測第二個字</h1>
+<p>這個頁面內嵌訓練好的 MLP 模型，機率由瀏覽器當場計算，不需要網路。</p>
+<div class="demo">
+<div><label for="char">第一個字</label><input id="char" value="今" autocomplete="off" lang="zh-Hant">
+<div class="picks" id="picks"></div><div id="msg" role="status"></div></div>
+<div><div id="bars" aria-live="polite"></div></div>
+</div></div></header>
+<nav aria-label="段落"><a href="#logic">邏輯演示</a><a href="#data">訓練資料</a><a href="#result">訓練成果</a><a href="#code">程式碼</a></nav>
+
+<section class="band" id="logic"><div class="in">
+<h2>「<span class="c"></span>」怎麼一步步變成機率</h2>
+<p>以下都是目前這個字的真實計算結果。在最上方換一個字，這裡會跟著變。</p>
+<p class="mute">色塊：藍色是正數，紅色是負數，越深數值越大，灰色接近 0。滑鼠停在色塊上可看數值。</p>
+<div class="steps" id="steps"></div>
+</div></section>
+
+<section class="band zone" id="data"><div class="in">
+<h2>模型從詞語和頻率中學習</h2>
+<p>資料是開源輸入法 Rime 的繁體詞頻表 essay.txt（LGPL-3.0）。每一行是一個詞語和它的頻率，頻率越高，對訓練的影響越大。</p>
+<div class="nums" id="nums"></div>
+<div class="two">
+<div><h3>「<span class="c"></span>」開頭的原始資料</h3><p class="mute">頻率最高的 8 筆</p><table id="words"></table></div>
+<div><h3>整理後：「<span class="c"></span>」的下一個字</h3><p class="mute" id="total"></p><table id="pairs"></table></div>
+</div>
+<h3 style="margin-top:28px">為什麼兩邊數字不同？</h3>
+<p>長詞會拆成相鄰的兩字。例如「圖書館」拆成「圖→書」和「書→館」，所以出現在詞語中間的字也算在內。資料中的「臺」統一成「台」。</p>
+</div></section>
+
+<section class="band" id="result"><div class="in">
+<h2>和統計表比，MLP 學到了多少</h2>
+<p>資料依出現次數隨機分成 80% 訓練、10% 驗證、10% 測試。對照組是直接數「某字後面接什麼」的統計表。</p>
+<div class="two">
+<div><h3>測試集成績</h3><table id="score"></table>
+<p class="mute" style="margin-top:14px">Perplexity 可理解為模型平均在幾個字之間猶豫，越低越好。Top-5 是正確字排在前五名的比例。</p></div>
+<div><h3>驗證損失隨訓練下降</h3><svg id="curve" role="img" aria-label="驗證損失曲線"></svg><div id="tip" class="mute"></div>
+<details><summary>看數字</summary><table id="hist"></table></details></div>
+</div>
+<h3 style="margin-top:24px">怎麼解讀</h3>
+<p>只看一個字時，統計表就是理論上的最佳答案，MLP 只能逼近，不會超越。它的意義在於用神經網路的方法學出同樣的規律；若要勝過統計表，必須讓模型看到更多前文。</p>
+<p>測試集和訓練集來自同一份詞頻表，所以成績代表模型是否學會這份資料，不代表在其他文章上也有相同表現。</p>
+</div></section>
+
+<section class="band zone" id="code"><div class="in">
+<h2>程式碼：從資料到預測</h2>
+<p>只使用 Python 與 numpy，前向與反向傳播都是手寫，沒有使用深度學習框架。以下片段直接取自實際執行的程式。</p>
+<div id="snips"></div>
+<h3 style="margin-top:20px">完整檔案</h3><div id="files"></div>
+</div></section>
+
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>n.toLocaleString('en-US');
+const pct=p=>(p*100).toFixed(1)+'%';
+const chars=[...D.chars],index=new Map(chars.map((c,i)=>[c,i]));
+
+// 權重以 16 位元浮點數儲存，載入時還原
+const half=new Float32Array(65536);
+for(let i=0;i<65536;i++){const s=i>>15?-1:1,e=i>>10&31,f=i&1023;half[i]=s*(e?2**(e-15)*(1+f/1024):2**-14*f/1024)}
+const W={};
+for(const k in D.weights){const b=atob(D.weights[k]),a=new Float32Array(b.length/2);
+for(let i=0;i<a.length;i++)a[i]=half[b.charCodeAt(2*i)|b.charCodeAt(2*i+1)<<8];W[k]=a}
+const V=chars.length,dim=D.shapes.emb[1],hid=D.shapes.w1[1];
+
+function mul(x,w,b){const n=b.length,o=Float64Array.from(b);
+for(let i=0;i<x.length;i++)if(x[i])for(let j=0;j<n;j++)o[j]+=x[i]*w[i*n+j];return o}
+function forward(id){
+const e=W.emb.slice(id*dim,id*dim+dim),h=mul(e,W.w1,W.b1).map(v=>Math.max(v,0));
+const d=mul(h,W.w2,W.b2),z=mul(d,W.out,W.bias),mx=z.reduce((a,b)=>Math.max(a,b));
+const ex=z.map(v=>Math.exp(v-mx)),sum=ex.reduce((a,b)=>a+b),p=ex.map(v=>v/sum);
+const top=[...p.keys()].sort((a,b)=>p[b]-p[a]).slice(0,10);
+return{e,h,d,z,p,top,mx,sum}}
+window.predictNext=c=>{const r=forward(index.get(c));return r.top.map(i=>[chars[i],r.p[i]])};
+
+function cells(a){const m=Math.max(...a.map(Math.abs))||1;
+return '<div class="cells">'+Array.from(a,v=>{const t=Math.round(Math.abs(v)/m*100);
+return `<i title="${v.toFixed(3)}" style="background:color-mix(in oklab,${v<0?'light-dark(#d03b3b,#e66767)':'var(--blue)'} ${t}%,light-dark(#dfe2ea,#333a50))"></i>`}).join('')+'</div>'}
+const table=(head,rows)=>'<thead><tr>'+head.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+'</tbody>';
+
+function render(c){
+const id=index.get(c),r=forward(id),best=r.top[0],on=r.h.filter(v=>v>0).length;
+const w=r.p[best];
+$('bars').innerHTML=r.top.map(i=>`<div class="row"><b>${esc(c+chars[i])}</b><div><div class="bar" style="width:${r.p[i]/w*100}%"></div></div><span>${pct(r.p[i])}</span></div>`).join('');
+document.querySelectorAll('.c').forEach(e=>e.textContent=c);
+const S=[
+['1. 文字變成編號','電腦看不懂字，所以先查字表。字表依常見程度排列，編號從 0 開始。',`<div class="big">${esc(c)} → ${id}</div>`],
+['2. 編號變成向量',`從 Embedding 表取出第 ${id} 列，得到 ${dim} 個數字。這些數字是訓練時學出來的，代表這個字的特徵。`,cells(r.e)],
+['3. 隱藏層找出特徵',`向量乘上權重再加偏差，得到 ${hid} 個數字；ReLU 把負數變成 0。這次有 ${on} 個神經元啟動。`,cells(r.h)],
+['4. 壓縮成預測向量',`再經過一層權重，變回 ${dim} 個數字，用來描述「下一個字應該長什麼樣子」。`,cells(r.d)],
+['5. 替每個字打分數',`預測向量和字表 ${fmt(V)} 個字逐一比對，各得到一個分數。右邊是前 5 名。`,'<table>'+table(['候選字','分數'],r.top.slice(0,5).map(i=>[chars[i],r.z[i].toFixed(2)]))+'</table>'],
+['6. 分數變成機率','Softmax 先取指數，再除以全部的總和，所以所有字的機率加起來是 100%。為避免數字過大，每個分數先減去最高分。',`<div class="big">${esc(c+chars[best])}：${pct(w)}</div><p>e<sup>${r.z[best].toFixed(2)} − ${r.mx.toFixed(2)}</sup> ÷ 總和 ${r.sum.toFixed(3)} = 1 ÷ ${r.sum.toFixed(3)} = ${w.toFixed(3)}</p>`]];
+$('steps').innerHTML=S.map(([t,p,v])=>`<div class="step"><div><h3>${t}</h3><p>${p}</p></div><div>${v}</div></div>`).join('');
+const [tot,kinds,next]=D.stats[id];
+$('words').innerHTML=table(['詞語','頻率'],D.words[id].map(([a,n])=>[a,fmt(n)]));
+$('total').textContent=tot?`共 ${fmt(tot)} 次，${fmt(kinds)} 種接法`:'這個字在資料中只出現在詞尾，預測沒有依據';
+$('pairs').innerHTML=table(['下一字','次數','資料占比','模型預測'],next.map(([j,n])=>[c+chars[j],fmt(n),pct(n/tot),pct(r.p[j])]));
+$('msg').textContent=tot?'':'資料中沒有這個字開頭的組合，結果僅供參考。'}
+
+const input=$('char');
+function pick(){const a=[...input.value.trim()];if(!a.length){$('msg').textContent='';return}
+const c=a[a.length-1].replace('臺','台');input.value=c;
+if(index.has(c))render(c);else $('msg').textContent=`字表裡沒有「${c}」，下方仍是上一個字的結果。`}
+input.addEventListener('input',e=>{if(!e.isComposing)pick()});
+input.addEventListener('compositionend',pick);
+input.addEventListener('focus',()=>input.select());
+$('picks').innerHTML=[...'今台學電我資老開'].filter(c=>index.has(c)).map(c=>`<button type="button">${c}</button>`).join('');
+$('picks').addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){input.value=e.target.textContent;pick()}});
+
+$('nums').innerHTML=[[fmt(D.lines),'行原始資料'],[fmt(D.kinds),'種兩字組合'],[fmt(V),'個字的字表'],[fmt(D.params),'個模型參數']].map(([n,t])=>`<div><div class="big">${n}</div><div class="mute">${t}</div></div>`).join('');
+const T=D.log.test,H=D.log.history;
+$('score').innerHTML=table(['','統計表','MLP'],[['Perplexity',T.table.ppl.toFixed(1),T.mlp.ppl.toFixed(1)],['Top-1 準確率',pct(T.table.top1),pct(T.mlp.top1)],['Top-5 準確率',pct(T.table.top5),pct(T.mlp.top5)]]);
+$('hist').innerHTML=table(['步數','驗證損失'],H.map(h=>[fmt(h.step),h.loss.toFixed(3)]));
+
+const svg=$('curve');let xs=[];
+function draw(hi=-1){const w=svg.clientWidth,h=260,L=44,R=12,Tp=22,B=32;if(!w)return;
+const base=T.table.loss,lo=Math.min(base,...H.map(d=>d.loss)),up=Math.max(...H.map(d=>d.loss)),pad=(up-lo)*.12||.1;
+const X=s=>L+(s/H[H.length-1].step)*(w-L-R),Y=v=>Tp+(up+pad-v)/(up-lo+2*pad)*(h-Tp-B);xs=H.map(d=>X(d.step));
+const t=(x,y,s,a='start')=>`<text x="${x}" y="${y}" text-anchor="${a}" font-size="13" fill="var(--mute)">${s}</text>`;
+let o='';for(let i=0;i<4;i++){const v=lo+(up-lo)*i/3;o+=`<line x1="${L}" x2="${w-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`+t(L-6,Y(v)+4,v.toFixed(2),'end')}
+o+=`<line x1="${L}" x2="${w-R}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 4"/>`+t(L+4,Y(base)-7,`統計表 ${base.toFixed(2)}`);
+o+=`<polyline fill="none" stroke="var(--blue)" stroke-width="2" points="${H.map((d,i)=>xs[i]+','+Y(d.loss)).join(' ')}"/>`;
+if(hi>=0)o+=`<line x1="${xs[hi]}" x2="${xs[hi]}" y1="${Tp}" y2="${h-B}" stroke="var(--mute)"/><circle cx="${xs[hi]}" cy="${Y(H[hi].loss)}" r="5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>`;
+o+=t(L,h-8,'0')+t(w-R,h-8,fmt(H[H.length-1].step)+' 步','end');svg.innerHTML=o;
+const d=H[hi>=0?hi:H.length-1];$('tip').textContent=`第 ${fmt(d.step)} 步：MLP 驗證損失 ${d.loss.toFixed(3)}`}
+svg.addEventListener('pointermove',e=>{const x=e.clientX-svg.getBoundingClientRect().left;let b=0;xs.forEach((v,i)=>{if(Math.abs(v-x)<Math.abs(xs[b]-x))b=i});draw(b)});
+svg.addEventListener('pointerleave',()=>draw());
+new ResizeObserver(()=>draw()).observe(svg);
+
+$('snips').innerHTML=[
+['load_pairs','整理資料','逐行讀取詞語和頻率，拆成相鄰的兩字並累加次數。這就是模型的「題目」與「答案」。'],
+['forward','前向計算','上方邏輯演示的六個步驟就是這段程式：取向量、隱藏層、ReLU、打分數、Softmax。'],
+['loss','損失與反向傳播','比較預測機率和資料中的真實分布，用 Cross Entropy 算出差距，再由後往前算出每個權重該往哪個方向調整。'],
+['train','訓練迴圈','每次抽一批字，算出梯度後用 Adam 更新權重，學習率逐步降低，並保留驗證損失最低的版本。'],
+['predict','輸出預測','輸入一個字，將機率由高到低排序，回傳前幾名。']
+].map(([k,t,p])=>`<div class="code"><div><h3>${t}</h3><p>${p}</p></div><pre>${esc(D.code[k])}</pre></div>`).join('');
+$('files').innerHTML=Object.entries(D.files).map(([f,s])=>`<details><summary>${esc(f)}</summary><pre>${esc(s)}</pre></details>`).join('');
+render(index.has('今')?'今':chars[0]);
+}
+</script>
+</body>
+</html>
