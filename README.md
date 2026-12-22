@@ -1,8 +1,10 @@
-# 下一個字預測模型（MLP Next Character）
+# MLP Next Char System
+
+**基於多層感知器的中文下一字預測系統**
 
 輸入一個中文字，預測**第二個字**是什麼，以及各有多少機率。模型是用 NumPy 實作的 MLP（多層感知器），沒有使用深度學習框架。
 
-**▶ [開啟線上互動報告](https://jiarrr0820.github.io/mlp-next-char/)**：可以實際輸入字，並查看每一步的計算過程。
+**▶ [開啟線上互動報告](https://jiarrr0820.github.io/mlp-next-char-system/)**：可以實際輸入字，並查看每一步的計算過程。
 
 ```
 「今」的下一個字：

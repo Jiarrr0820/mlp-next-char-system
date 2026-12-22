@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>下一個字預測模型</title>
+<title>MLP Next Char System</title>
 <meta name="claude:search" content="用 MLP 預測中文下一個字的互動報告。輸入一個字，即時列出第二個字的機率，並展示模型內部計算、訓練資料、訓練成果與程式碼。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#10131c,#eef1fb);--mute:light-dark(#555d70,#a6aec4);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#cdd6f0,#2c3553);--blue:light-dark(#1240e0,#7d9bff);--strip:light-dark(#1240e0,#12215f)}
@@ -47,8 +47,8 @@ details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;m
 </head>
 <body>
 <header class="band"><div class="in">
-<h1>輸入一個字，預測第二個字</h1>
-<p>這個頁面內嵌訓練好的 MLP 模型，機率由瀏覽器當場計算，不需要網路。</p>
+<h1>MLP Next Char System</h1>
+<p>基於多層感知器的中文下一字預測系統。輸入一個字，瀏覽器會用內嵌的模型當場算出第二個字的機率。</p>
 <div class="demo">
 <div><label for="char">第一個字</label><input id="char" value="今" autocomplete="off" lang="zh-Hant">
 <div class="picks" id="picks"></div><div id="msg" role="status"></div></div>
